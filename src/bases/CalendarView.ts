@@ -39,6 +39,7 @@ import { createTimeBlockCard } from "../ui/TimeBlockCard";
 import { TaskContextMenu } from "../components/TaskContextMenu";
 import { ICSEventContextMenu } from "../components/ICSEventContextMenu";
 import { formatDateForStorage, hasTimeComponent, parseDateToLocal, parseDateToUTC } from "../utils/dateUtils";
+import { buildLinkedExternalEventIds, isExternalEventLinkedToTask } from "../utils/calendarUtils";
 
 /**
  * Normalize date-like inputs to UTC-anchored strings for all-day values, or
@@ -1125,11 +1126,15 @@ export class CalendarView extends BasesViewBase {
 
 		const events: any[] = [];
 		const allGoogleEvents = this.plugin.googleCalendarService.getAllEvents();
+		const linkedExternalEventIds = buildLinkedExternalEventIds(this.currentTasks);
 
 		for (const icsEvent of allGoogleEvents) {
 			// Check if this calendar is enabled
 			const calendarId = icsEvent.subscriptionId.replace("google-", "");
 			if (this.googleCalendarToggles.get(calendarId) === false) continue;
+
+			// Avoid duplicate rendering when a TaskNotes task is already linked
+			if (isExternalEventLinkedToTask(icsEvent, linkedExternalEventIds, this.currentTasks)) continue;
 
 			// Let FullCalendar handle date filtering
 			const calendarEvent = createICSEvent(icsEvent, this.plugin);
@@ -1146,11 +1151,15 @@ export class CalendarView extends BasesViewBase {
 
 		const events: any[] = [];
 		const allMicrosoftEvents = this.plugin.microsoftCalendarService.getAllEvents();
+		const linkedExternalEventIds = buildLinkedExternalEventIds(this.currentTasks);
 
 		for (const icsEvent of allMicrosoftEvents) {
 			// Check if this calendar is enabled
 			const calendarId = icsEvent.subscriptionId.replace("microsoft-", "");
 			if (this.microsoftCalendarToggles.get(calendarId) === false) continue;
+
+			// Avoid duplicate rendering when a TaskNotes task is already linked
+			if (isExternalEventLinkedToTask(icsEvent, linkedExternalEventIds, this.currentTasks)) continue;
 
 			// Let FullCalendar handle date filtering
 			const calendarEvent = createICSEvent(icsEvent, this.plugin);

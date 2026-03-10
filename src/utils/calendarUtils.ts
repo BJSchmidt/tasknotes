@@ -1,4 +1,4 @@
-import { ICSEvent } from "../types";
+import { ICSEvent, TaskInfo } from "../types";
 import { CalendarProviderRegistry } from "../services/CalendarProvider";
 import { ICSSubscriptionService } from "../services/ICSSubscriptionService";
 
@@ -38,6 +38,71 @@ export function getProviderFromSubscriptionId(subscriptionId: string): string {
 		return "microsoft";
 	}
 	return "unknown";
+}
+
+/**
+ * Build a set of external event IDs that are already represented by TaskNotes tasks.
+ * - task.googleCalendarEventId links TaskNotes-exported Google events (raw provider event ID)
+ * - task.icsEventId links imported external events (stores full ICSEvent IDs)
+ */
+export function buildLinkedExternalEventIds(tasks: TaskInfo[]): Set<string> {
+	const linkedEventIds = new Set<string>();
+
+	for (const task of tasks) {
+		const rawGoogleEventId = task.googleCalendarEventId?.trim();
+		if (rawGoogleEventId) {
+			linkedEventIds.add(rawGoogleEventId);
+		}
+
+		const linkedIcsEventIds = task.icsEventId || [];
+		for (const eventId of linkedIcsEventIds) {
+			const trimmed = (eventId || "").trim();
+			if (trimmed) linkedEventIds.add(trimmed);
+		}
+	}
+
+	return linkedEventIds;
+}
+
+/**
+ * Check whether an external provider event is already linked to a task.
+ * Handles both full IDs and Google raw-event-ID links.
+ */
+export function isExternalEventLinkedToTask(
+	event: Pick<ICSEvent, "id" | "subscriptionId" | "description">,
+	linkedEventIds: Set<string>,
+	tasks?: TaskInfo[]
+): boolean {
+	// Direct full-ID match (covers ICS/OAuth-linked events)
+	if (linkedEventIds.has(event.id)) {
+		return true;
+	}
+
+	// Google task sync stores raw event ID, while provider event uses full ID:
+	// google-{calendarId}-{eventId}
+	const prefix = `${event.subscriptionId}-`;
+	if (event.id.startsWith(prefix)) {
+		const rawEventId = event.id.slice(prefix.length);
+		if (linkedEventIds.has(rawEventId)) {
+			return true;
+		}
+	}
+
+	// Fallback: detect TaskNotes-created external events via embedded obsidian:// link
+	// in event description (when ID linkage is missing/stale).
+	if (tasks?.length && event.description) {
+		for (const task of tasks) {
+			const encodedPath = encodeURIComponent(task.path);
+			if (
+				event.description.includes(`file=${encodedPath}`) ||
+				event.description.includes(task.path)
+			) {
+				return true;
+			}
+		}
+	}
+
+	return false;
 }
 
 export function collectCalendarEvents(

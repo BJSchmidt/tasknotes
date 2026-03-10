@@ -10,6 +10,8 @@ import {
 	isEventInRange,
 	getProviderFromSubscriptionId,
 	collectCalendarEvents,
+	buildLinkedExternalEventIds,
+	isExternalEventLinkedToTask,
 } from '../../../src/utils/calendarUtils';
 
 describe('calendarUtils', () => {
@@ -82,6 +84,55 @@ describe('calendarUtils', () => {
 			expect(getProviderFromSubscriptionId('other-789')).toBe('unknown');
 			expect(getProviderFromSubscriptionId('ics-feed')).toBe('unknown');
 			expect(getProviderFromSubscriptionId('')).toBe('unknown');
+		});
+	});
+
+	describe('linked external event helpers', () => {
+		it('should build linked ID set from task googleCalendarEventId and icsEventId fields', () => {
+			const tasks: any[] = [
+				{ googleCalendarEventId: 'evt-123', icsEventId: ['google-primary-evt-123'] },
+				{ googleCalendarEventId: '  evt-456  ', icsEventId: ['microsoft-work-abc'] },
+				{ googleCalendarEventId: '', icsEventId: ['  '] },
+				{},
+			];
+
+			const linkedIds = buildLinkedExternalEventIds(tasks);
+			expect(linkedIds.has('evt-123')).toBe(true);
+			expect(linkedIds.has('evt-456')).toBe(true);
+			expect(linkedIds.has('google-primary-evt-123')).toBe(true);
+			expect(linkedIds.has('microsoft-work-abc')).toBe(true);
+		});
+
+		it('should detect linked provider events by raw, fully-qualified, or direct ICS IDs', () => {
+			const linkedIds = new Set(['evt-raw', 'google-calendar-1-evt-full', 'microsoft-work-evt-77']);
+
+			expect(
+				isExternalEventLinkedToTask(
+					{ id: 'google-calendar-1-evt-raw', subscriptionId: 'google-calendar-1' } as any,
+					linkedIds
+				)
+			).toBe(true);
+
+			expect(
+				isExternalEventLinkedToTask(
+					{ id: 'google-calendar-1-evt-full', subscriptionId: 'google-calendar-1' } as any,
+					linkedIds
+				)
+			).toBe(true);
+
+			expect(
+				isExternalEventLinkedToTask(
+					{ id: 'microsoft-work-evt-77', subscriptionId: 'microsoft-work' } as any,
+					linkedIds
+				)
+			).toBe(true);
+
+			expect(
+				isExternalEventLinkedToTask(
+					{ id: 'google-calendar-1-evt-other', subscriptionId: 'google-calendar-1' } as any,
+					linkedIds
+				)
+			).toBe(false);
 		});
 	});
 
