@@ -825,6 +825,53 @@ export class CalendarView extends BasesViewBase {
 
 		// Apply showTodayHighlight option via CSS
 		this.applyTodayHighlightStyling();
+
+		// Adjust min-height for embedded views based on content
+		this.adjustEmbeddedMinHeight();
+	}
+
+	/**
+	 * Adjust min-height for embedded views based on actual content size.
+	 * This allows the embedded calendar to shrink to fit its content.
+	 */
+	private adjustEmbeddedMinHeight(): void {
+		if (!this.rootElement || !this.calendarEl) return;
+
+		// Check if embedded in a note (bases-embed or internal-embed class)
+		const isEmbedded =
+			this.containerEl.closest(".bases-embed") !== null ||
+			this.containerEl.closest(".internal-embed") !== null;
+
+		if (!isEmbedded) return;
+
+		// Find the list table element (for list view)
+		const listTable = this.calendarEl.querySelector(".fc-list-table") as HTMLElement;
+
+		// Get the content height - try multiple approaches
+		let contentHeight = 0;
+		if (listTable) {
+			// For list view, use the table's scrollHeight
+			contentHeight = listTable.offsetHeight;
+		} else {
+			// For other views (month, week, day), use the view harness content
+			const viewHarness = this.calendarEl.querySelector(".fc-view-harness") as HTMLElement;
+			if (viewHarness) {
+				contentHeight = viewHarness.offsetHeight;
+			}
+		}
+
+		if (contentHeight === 0) return;
+
+		// Add padding for the header/toolbar and some extra buffer
+		const headerToolbar = this.calendarEl.querySelector(".fc-header-toolbar");
+		const headerHeight = headerToolbar ? (headerToolbar as HTMLElement).scrollHeight : 50;
+		// Use offsetHeight instead of scrollHeight for more accurate sizing, plus extra buffer
+		const totalHeight = contentHeight + headerHeight + 3;
+
+		// Set the min-height to fit the content
+		this.rootElement.style.height = "auto";
+		this.rootElement.style.minHeight = `${totalHeight}px`;
+		this.calendarEl.style.minHeight = `${contentHeight}px`;
 	}
 
 	/**
@@ -923,6 +970,10 @@ export class CalendarView extends BasesViewBase {
 		try {
 			const events = await this.buildAllEvents(fetchInfo);
 			successCallback(events);
+
+			// Adjust height after events render (with delay for async content like Google Calendar)
+			const win = this.containerEl.ownerDocument?.defaultView || window;
+			win.setTimeout(() => this.adjustEmbeddedMinHeight(), 100);
 		} catch (error) {
 			console.error("[TaskNotes][CalendarView] Error fetching events:", error);
 			failureCallback(error);
@@ -2003,11 +2054,18 @@ export class CalendarView extends BasesViewBase {
 	protected setupContainer(): void {
 		super.setupContainer();
 
+		// Check if view is embedded in a note (bases-embed or internal-embed class)
+		const isEmbedded =
+			this.containerEl.closest(".bases-embed") !== null ||
+			this.containerEl.closest(".internal-embed") !== null;
+
 		// Add calendar-specific classes and styles to root
 		if (this.rootElement) {
 			// Remove base classes that interfere with calendar layout, keep only what we need
 			this.rootElement.className = "tn-bases-integration tasknotes-plugin advanced-calendar-view";
-			this.rootElement.style.cssText = "min-height: 800px; height: 100%; display: flex; flex-direction: column;";
+			this.rootElement.style.cssText = isEmbedded
+				? "min-height: 200px; height: 100%; display: flex; flex-direction: column;"
+				: "min-height: 800px; height: 100%; display: flex; flex-direction: column;";
 
 			// Use correct document for pop-out window support
 			const doc = this.containerEl.ownerDocument;
@@ -2015,7 +2073,9 @@ export class CalendarView extends BasesViewBase {
 			// Calendar element for FullCalendar to render into
 			const calendarEl = doc.createElement("div");
 			calendarEl.id = "bases-calendar";
-			calendarEl.style.cssText = "flex: 1; min-height: 700px; overflow: auto;";
+			calendarEl.style.cssText = isEmbedded
+				? "flex: 1; min-height: 150px; overflow: auto;"
+				: "flex: 1; min-height: 700px; overflow: auto;";
 			this.rootElement.appendChild(calendarEl);
 			this.calendarEl = calendarEl;
 		}

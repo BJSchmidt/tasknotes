@@ -26,6 +26,10 @@ Example:
 
 ## Fixed
 
+- (#1449) Fixed embedded Agenda view taking too much vertical space when embedded in notes
+  - Reduced minimum height from 800px/700px to 200px/150px when embedded via `![[...]]` syntax
+  - Thanks to @alparo for reporting
+
 - Fixed documentation deployment CI failures caused by `docs-builder/src/js/main.js` being excluded by a broad `.gitignore` `main.js` rule
   - Added a specific unignore rule so the docs site client script is tracked and available in GitHub Actions builds
 - Reduced long-running performance risk from calendar sync token persistence by avoiding full runtime settings side-effects during background sync writes
